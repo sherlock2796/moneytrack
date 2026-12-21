@@ -231,16 +231,16 @@ a { color: var(--primary); }
 .add .typebar button.active.expense { background: var(--expense); color: #fff; }
 .add .typebar button.active.income { background: var(--income); color: #fff; }
 .add .typebar button.active.transfer { background: var(--transfer); color: #fff; }
-.add .amount { text-align: right; font-size: 40px; font-weight: 700; padding: 6px 8px; min-height: 58px; word-break: break-all; line-height: 1.1; }
-.add .expr { text-align: right; font-size: 14px; color: var(--text-2); min-height: 18px; padding: 0 8px; }
+.add .amount { text-align: right; font-size: 44px; font-weight: 700; padding: 10px 8px 6px; min-height: 64px; word-break: break-all; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.add .amount.zero { opacity: .35; }
 .add .selectors { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .add .selectors .chip { font-size: 14px; padding: 8px 12px; }
 .add .selectors .chip.set { background: var(--surface); box-shadow: var(--shadow); color: var(--text); }
-.keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .keypad button {
-  height: 56px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: 22px; font-weight: 600;
+  height: 58px; touch-action: manipulation; user-select: none; -webkit-user-select: none; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: 22px; font-weight: 600;
 }
-.keypad button.op { background: var(--surface-2); color: var(--primary); }
+.keypad button.op { background: var(--surface-2); color: var(--text-2); }
 .keypad button svg { width: 26px; height: 26px; }
 .keypad button.ok { background: var(--primary); color: var(--primary-ink); font-size: 18px; }
 .keypad button.ok.expense { background: var(--expense); color: #fff; }

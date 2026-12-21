@@ -65,31 +65,16 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Valuta un'espressione del tastierino: cifre, . + - × ÷
-export function evalExpr(expr) {
-  const s = String(expr).replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/\s/g, '');
-  if (!s) return 0;
-  if (!/^[0-9.+\-*/]+$/.test(s)) return NaN;
-  // tokenizza
-  const tokens = s.match(/(\d+\.?\d*|\.\d+|[+\-*/])/g) || [];
-  // shunting-yard semplice con precedenza
-  const out = [], ops = [];
-  const prec = { '+': 1, '-': 1, '*': 2, '/': 2 };
-  let prevWasOp = true;
-  for (const tk of tokens) {
-    if (/[+\-*/]/.test(tk)) {
-      if (prevWasOp) { if (tk === '-') { out.push(0); } else continue; }
-      while (ops.length && prec[ops[ops.length - 1]] >= prec[tk]) out.push(ops.pop());
-      ops.push(tk); prevWasOp = true;
-    } else { out.push(parseFloat(tk)); prevWasOp = false; }
-  }
-  if (prevWasOp && ops.length) ops.pop(); // operatore finale ignorato
-  while (ops.length) out.push(ops.pop());
-  const st = [];
-  for (const x of out) {
-    if (typeof x === 'number') st.push(x);
-    else { const b = st.pop(), a = st.pop(); if (a === undefined || b === undefined) return NaN;
-      st.push(x === '+' ? a + b : x === '-' ? a - b : x === '*' ? a * b : b === 0 ? NaN : a / b); }
-  }
-  return st.length === 1 && Number.isFinite(st[0]) ? round2(st[0]) : NaN;
+// Tastierino "stile bancomat": le cifre entrano dai centesimi (1 → 0,01 · 12 → 0,12 · 1250 → 12,50).
+// cents è una stringa di sole cifre senza zeri iniziali; ritorna la nuova stringa dopo il tasto k.
+export const ATM_MAX_DIGITS = 9; // fino a 9.999.999,99
+export function atmKey(cents, k) {
+  const c = String(cents || '');
+  if (k === 'back') return c.slice(0, -1);
+  if (k === 'clear') return '';
+  if (!/^\d+$/.test(k)) return c;
+  const n = (c + k).replace(/^0+/, '');
+  return n.length > ATM_MAX_DIGITS ? c : n; // oltre il massimo il tasto è ignorato
 }
+export function centsToAmount(cents) { return round2(Number(cents || 0) / 100); }
+export function amountToCents(v) { const n = Math.round((Number(v) || 0) * 100); return n > 0 ? String(n) : ''; }

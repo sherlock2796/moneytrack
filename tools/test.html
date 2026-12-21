@@ -3,7 +3,7 @@
 <style>body{font:14px monospace;padding:16px} .ok{color:#2e7d32} .ko{color:#c62828;font-weight:bold} h2{margin:16px 0 4px}</style></head>
 <body><h1>MoneyTrack — test funzioni</h1><div id="out"></div>
 <script type="module">
-import { evalExpr, addMonths, addDays, toISO, fromISO, money, num, uuid } from '../js/format.js';
+import { atmKey, centsToAmount, amountToCents, addMonths, addDays, toISO, fromISO, money, num, uuid } from '../js/format.js';
 import { range, shift, label, lastMonths } from '../js/periods.js';
 import { advance, monthlyEquivalent } from '../js/recurring.js';
 import { donutSVG, barsSVG, ringPositions } from '../js/charts.js';
@@ -17,21 +17,23 @@ function eq(name, got, exp) {
 }
 setLang('it');
 
-section('evalExpr (tastierino)');
-eq('12.50+3.20', evalExpr('12.50+3.20'), 15.7);
-eq('2+3×4 (precedenza)', evalExpr('2+3×4'), 14);
-eq('10÷4', evalExpr('10÷4'), 2.5);
-eq('10-2-3 (associatività sx)', evalExpr('10-2-3'), 5);
-eq('100÷3 arrotondato', evalExpr('100÷3'), 33.33);
-eq('operatore finale ignorato "12+"', evalExpr('12+'), 12);
-eq('vuoto → 0', evalExpr(''), 0);
-eq('"5÷0" → NaN', isNaN(evalExpr('5÷0')), true);
-eq('".5"', evalExpr('.5'), 0.5);
-eq('"-5" negativo', evalExpr('-5'), -5);
-eq('virgola "1,5+1"', evalExpr('1,5+1'), 2.5);
-eq('caratteri estranei → NaN', isNaN(evalExpr('1+a')), true);
-eq('0.1+0.2 arrotondato', evalExpr('0.1+0.2'), 0.3);
-eq('1.005×1 (round2)', evalExpr('1.005×1'), 1);
+section('tastierino stile bancomat');
+const typeKeys = ks => ks.reduce((c, k) => atmKey(c, k), '');
+eq('1 → 0,01', centsToAmount(typeKeys(['1'])), 0.01);
+eq('1 2 5 0 → 12,50', centsToAmount(typeKeys(['1', '2', '5', '0'])), 12.5);
+eq('5 0 00 → 50,00', centsToAmount(typeKeys(['5', '0', '00'])), 50);
+eq('zeri iniziali ignorati', typeKeys(['0', '00', '0', '7']), '7');
+eq('00 su vuoto → vuoto', typeKeys(['00']), '');
+eq('⌫', typeKeys(['1', '2', '3', 'back']), '12');
+eq('⌫ su vuoto', typeKeys(['back']), '');
+eq('azzera', typeKeys(['9', '9', 'clear']), '');
+eq('massimo 9 cifre', typeKeys(['1', '2', '3', '4', '5', '6', '7', '8', '9', '1']), '123456789');
+eq('00 oltre il massimo ignorato', typeKeys(['1', '2', '3', '4', '5', '6', '7', '8', '00']), '12345678');
+eq('tasto non numerico ignorato', typeKeys(['1', '+', '2']), '12');
+eq('vuoto → 0', centsToAmount(''), 0);
+eq('importo → centesimi (modifica)', amountToCents(12.5), '1250');
+eq('importo float 0.1+0.2', amountToCents(0.1 + 0.2), '30');
+eq('importo 0 → vuoto', amountToCents(0), '');
 
 section('date');
 eq('addMonths 31 gen +1 → 28 feb', addMonths('2026-01-31', 1), '2026-02-28');
