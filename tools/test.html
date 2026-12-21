@@ -83,7 +83,8 @@ eq('ringPositions 4', ringPositions(4).map(p => [Math.round(p.x), Math.round(p.y
 section('scala assi');
 eq('niceScale 5000 → 0/2k/4k/6k', niceScale(5000), { max: 6000, step: 2000, ticks: 3 });
 eq('niceScale 2098', niceScale(2098), { max: 3000, step: 1000, ticks: 3 });
-eq('niceScale 1 (vuoto)', niceScale(1).max >= 1, true);
+eq('niceScale nessun dato → 0–100', niceScale(0), { max: 100, step: 25, ticks: 4 });
+eq('niceScale piccoli importi: passo intero', niceScale(3), { max: 3, step: 1, ticks: 3 });
 eq('niceScale 400', niceScale(400), { max: 400, step: 100, ticks: 4 });
 
 section('flusso (sankey)');

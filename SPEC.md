@@ -16,6 +16,8 @@ Tracker di spese personali stile Monefy. Decisioni prese il 13/09/2026.
 - Backend: **Supabase** (piano gratuito). Login email + password.
 - Offline-first: i dati vivono in IndexedDB sul dispositivo; sync bidirezionale con Supabase quando c'è rete.
   - Ogni riga ha `id` (uuid), `updated_at`, `deleted` (soft delete). Conflitti: vince l'`updated_at` più recente.
+  - Sync: prima si scarica, poi si carica. Lo scaricamento confronta l'elenco completo `id` + `updated_at` col server (niente cursore sulla data: le date le scrive il dispositivo e una modifica fatta offline arriva "in ritardo"), poi scarica solo le righe mancanti o più recenti.
+  - Al primo accesso con dati locali mai sincronizzati la sync resta sospesa finché l'utente sceglie "usa i dati del cloud" o "unisci".
 - Backup manuale: esporta/importa **JSON completo** + esporta **CSV** per Excel.
 
 ## Modello dati

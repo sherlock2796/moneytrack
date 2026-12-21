@@ -69,21 +69,25 @@ export async function signOut() {
 const ts = s => (s ? Date.parse(s) : 0);
 const TABLES = db.TABLES;
 
-let syncing = false, pending = false, timer = null;
+let syncing = false, pending = false, timer = null, held = false;
 export function scheduleSync(delay = 2000) {
   if (!syncState.configured || !syncState.user) return;
   clearTimeout(timer); timer = setTimeout(() => sync().catch(() => {}), delay);
 }
+// sospende la sync (es. al login, finché l'utente non sceglie se unire i dati locali o usare quelli del cloud)
+export function holdSync(on) { held = !!on; }
 
 export async function sync() {
   const c = getClient();
-  if (!c || !syncState.user) return false;
+  if (!c || !syncState.user || held) return false;
   if (!navigator.onLine) { syncState.status = 'offline'; emit('sync'); return false; }
   if (syncing) { pending = true; return false; }
   syncing = true; syncState.status = 'busy'; syncState.message = ''; emit('sync');
   try {
-    await push(c);
+    // prima si scarica (le versioni più recenti sul server sostituiscono le modifiche locali più vecchie),
+    // poi si carica: così vince sempre la modifica più recente e i dispositivi non divergono
     await pull(c);
+    await push(c);
     syncState.status = 'ok'; await setSetting('last_sync', nowISO());
   } catch (e) {
     console.error('sync', e); syncState.status = 'error'; syncState.message = e.message || String(e);
@@ -107,7 +111,10 @@ async function push(c) {
       const { error } = await c.from(table).upsert(rows.slice(i, i + 200), { onConflict: 'id' });
       if (error) throw error;
     }
-    await db.outboxRemove(items.map(o => o.key));
+    // una riga modificata di nuovo mentre la si inviava resta in coda per la prossima sync
+    const sent = new Map(rows.map(r => [r.id, r.updated_at]));
+    const cur = new Map(state[table].map(r => [r.id, r.updated_at]));
+    await db.outboxRemove(items.filter(o => !sent.has(o.id) || cur.get(o.id) === sent.get(o.id)).map(o => o.key));
   }
   // impostazioni sincronizzate
   const sItems = outbox.filter(o => o.table === 'settings');
@@ -119,40 +126,55 @@ async function push(c) {
   }
 }
 
+// Scaricamento: si confronta l'elenco completo (id + data di modifica) e si scaricano solo le righe mancanti
+// o più recenti. Non si usa un "cursore" sulla data di modifica: le date le scrive il dispositivo, e una spesa
+// segnata offline (data vecchia) caricata più tardi sfuggirebbe agli altri dispositivi.
+const PAGE = 1000, IN_CHUNK = 100;
+async function fetchAll(c, table, cols) {
+  const out = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await c.from(table).select(cols).order('id').range(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < PAGE) return out;
+  }
+}
+
 async function pull(c) {
   const outbox = new Set((await db.outboxAll()).map(o => o.key));
+  const superseded = [];
   for (const table of TABLES) {
-    const last = (await db.getSetting('pull_' + table)) || '1970-01-01T00:00:00Z';
-    let from = 0, maxSeen = last; const PAGE = 1000;
-    while (true) {
-      const { data, error } = await c.from(table).select('*').gte('updated_at', last).order('updated_at', { ascending: true }).order('id').range(from, from + PAGE - 1);
+    const index = await fetchAll(c, table, 'id,updated_at');
+    const local = new Map(state[table].map(r => [r.id, r]));
+    const need = index.filter(s => { const l = local.get(s.id); return !l || ts(s.updated_at) > ts(l.updated_at); }).map(s => s.id);
+    if (!need.length) continue;
+    let rows = [];
+    if (need.length > 300) { const set = new Set(need); rows = (await fetchAll(c, table, '*')).filter(r => set.has(r.id)); }
+    else for (let i = 0; i < need.length; i += IN_CHUNK) {
+      const { data, error } = await c.from(table).select('*').in('id', need.slice(i, i + IN_CHUNK));
       if (error) throw error;
-      const rows = data || [];
-      const byId = new Map(state[table].map(r => [r.id, r]));
-      const toApply = [];
-      for (const rr of rows) {
-        const r = normalize(table, rr);
-        const loc = byId.get(r.id);
-        if (!loc) toApply.push(r);
-        else if (ts(r.updated_at) > ts(loc.updated_at)) toApply.push(r);
-        else if (ts(r.updated_at) === ts(loc.updated_at) && !outbox.has(table + ':' + r.id)) toApply.push(r);
-        if (ts(r.updated_at) > ts(maxSeen)) maxSeen = r.updated_at;
-      }
-      if (toApply.length) await upsertMany(table, toApply, { keepTimestamp: true, noOutbox: true, silent: true });
-      if (rows.length < PAGE) break; from += PAGE;
+      rows.push(...(data || []));
     }
-    if (maxSeen !== last) await db.setSetting('pull_' + table, maxSeen);
+    // ricontrollo al momento di applicare: una modifica locale fatta durante la sync non va sovrascritta
+    const now = new Map(state[table].map(r => [r.id, r]));
+    const toApply = rows.map(r => normalize(table, r)).filter(r => { const l = now.get(r.id); return !l || ts(r.updated_at) > ts(l.updated_at); });
+    if (!toApply.length) continue;
+    await upsertMany(table, toApply, { keepTimestamp: true, noOutbox: true, silent: true });
+    // modifiche locali in coda ma più vecchie di quelle del server: superate, non vanno più inviate
+    for (const r of toApply) if (outbox.has(table + ':' + r.id)) superseded.push(table + ':' + r.id);
   }
-  // impostazioni
+  // impostazioni sincronizzate (vince la più recente)
   const { data: srows, error } = await c.from('settings').select('*');
   if (error) throw error;
   for (const s of srows || []) {
     const localTs = state.settings[s.key + '_updated_at'];
-    if (!outbox.has('settings:' + s.key) && ts(s.updated_at) > ts(localTs)) {
+    if (ts(s.updated_at) > ts(localTs)) {
       state.settings[s.key] = s.value; state.settings[s.key + '_updated_at'] = s.updated_at;
       await db.setSetting(s.key, s.value); await db.setSetting(s.key + '_updated_at', s.updated_at);
+      if (outbox.has('settings:' + s.key)) superseded.push('settings:' + s.key);
     }
   }
+  if (superseded.length) await db.outboxRemove(superseded);
   emit('data');
 }
 

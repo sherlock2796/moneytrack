@@ -26,7 +26,7 @@ export function render(el) {
     </div>
     <div class="row mb" style="gap:6px"><input type="date" data-f="from" value="${f.from}"><span class="muted">–</span><input type="date" data-f="to" value="${f.to}"></div>
     <div class="small muted mb">${t('transactions_count', { n: txs.length })} · <span class="expense">−${esc(money(sumBy(txs, 'expense')))}</span> · <span class="income">+${esc(money(sumBy(txs, 'income')))}</span></div>
-    <div data-list>${txListHTML(txs.slice(0, 500))}</div>`;
+    <div data-list>${txListHTML(txs)}</div>`;
   const q = el.querySelector('[data-q]');
   let timer; q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { f.query = q.value; render(el); const nq = el.querySelector('[data-q]'); nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); }, 250); };
   el.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { f[s.dataset.f] = s.value; if (s.dataset.f === 'type') f.category = ''; render(el); });

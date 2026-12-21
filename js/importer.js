@@ -81,8 +81,10 @@ export function exportJSON() {
   };
 }
 
+export function isValidBackup(obj) { return !!obj && obj.app === 'MoneyTrack' && Array.isArray(obj.transactions); }
+
 export async function importJSON(obj, { replace = true } = {}) {
-  if (!obj || obj.app !== 'MoneyTrack' || !Array.isArray(obj.transactions)) throw new Error('Backup non valido');
+  if (!isValidBackup(obj)) throw new Error('Backup non valido');
   if (replace) {
     // svuota i dati locali e azzera i cursori di sync: alla prossima sync il cloud viene riscaricato per intero
     // e unito al backup (per le righe con lo stesso id vince il backup, che ha data di modifica più recente)
