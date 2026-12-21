@@ -1,7 +1,7 @@
 // Home: anello per categoria + periodo + lista
 import { live, byId, filterTx, sumBy, spentByCategory, totalBalance, accountBalance } from '../store.js';
 import { t } from '../i18n.js';
-import { esc, money, todayISO } from '../format.js';
+import { esc, money, todayISO, round2 } from '../format.js';
 import { openModal, closeLayer, ICON } from '../ui.js';
 import { defaultPeriod, range, shift, label, PERIOD_TYPES } from '../periods.js';
 import { donutSVG, ringPositions } from '../charts.js';
@@ -13,7 +13,7 @@ const ui = { period: defaultPeriod(), account: null, category: null, mode: 'expe
 export function render(el) {
   const r = range(ui.period);
   const all = filterTx({ from: r.from, to: r.to, account: ui.account });
-  const exp = sumBy(all, 'expense'), inc = sumBy(all, 'income');
+  const exp = sumBy(all, 'expense'), inc = sumBy(all, 'income'), net = round2(inc - exp);
   const spent = ui.mode === 'expense' ? spentByCategory(all) : (() => { const m = new Map(); for (const x of all) if (x.type === 'income') m.set(x.category_id, (m.get(x.category_id) || 0) + Number(x.amount)); return m; })();
   // categorie attive, più quelle archiviate che hanno movimenti nel periodo (altrimenti sparirebbero dall'anello)
   const cats = live.categories(ui.mode).filter(c => !c.archived || (spent.get(c.id) || 0) > 0);
@@ -27,10 +27,14 @@ export function render(el) {
   const listTx = ui.category ? all.filter(x => x.category_id === ui.category) : all;
   const catSel = ui.category ? byId('categories').get(ui.category) : null;
 
-  el.innerHTML = `
-    <div class="row between mb">
-      <button class="chip set" data-account-pick style="background:var(--surface);box-shadow:var(--shadow);color:var(--text)">💳 ${esc(accLabel)} ▾</button>
-      <div class="right"><div class="small muted">${t('balance')}</div><div style="font-weight:700">${esc(money(balance))}</div></div>
+  const netLabel = ui.period.type === 'all' ? t('net') : t('net_of', { p: label(ui.period) });
+  el.innerHTML = `<div class="home-grid"><div class="home-main">
+    <div class="card summary">
+      <button class="chip set" data-account-pick>💳 ${esc(accLabel)} ▾</button>
+      <div class="summary-row">
+        <div><div class="k">${ui.account ? t('balance') : t('accounts_balance')}</div><div class="v">${esc(money(balance))}</div></div>
+        <div class="right"><div class="k">${esc(netLabel)}</div><div class="v sm ${net >= 0 ? 'income' : 'expense'}">${esc(money(net, { sign: true }))}</div></div>
+      </div>
     </div>
     <div class="chips mb">${PERIOD_TYPES.map(p => `<button class="chip ${ui.period.type === p ? 'active' : ''}" data-ptype="${p}">${t(p)}</button>`).join('')}</div>
     <div class="periodbar">
@@ -57,8 +61,10 @@ export function render(el) {
         <button class="chip ${ui.mode === 'income' ? 'active' : ''}" data-mode="income">${t('incomes')}</button>
       </div>
     </div>
+    </div><div class="home-side">
     ${catSel ? `<div class="row between mb"><span>${esc(catSel.icon)} <b>${esc(catSel.name)}</b> <span class="muted small">(${t('transactions_count', { n: listTx.length })})</span></span><button class="btn sm" data-clear-cat>${ICON.close.replace('<svg', '<svg style="width:16px;height:16px"')}</button></div>` : ''}
-    <div data-list>${txListHTML(listTx)}</div>`;
+    <div data-list>${txListHTML(listTx)}</div>
+    </div></div>`;
 
   el.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => {
     const p = b.dataset.ptype;

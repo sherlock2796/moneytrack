@@ -3,10 +3,10 @@
 <style>body{font:14px monospace;padding:16px} .ok{color:#2e7d32} .ko{color:#c62828;font-weight:bold} h2{margin:16px 0 4px}</style></head>
 <body><h1>MoneyTrack — test funzioni</h1><div id="out"></div>
 <script type="module">
-import { evalExpr, addMonths, addDays, toISO, fromISO, money, num, uuid } from '../js/format.js';
+import { atmKey, centsToAmount, amountToCents, addMonths, addDays, toISO, fromISO, money, num, uuid } from '../js/format.js';
 import { range, shift, label, lastMonths } from '../js/periods.js';
 import { advance, monthlyEquivalent } from '../js/recurring.js';
-import { donutSVG, barsSVG, ringPositions } from '../js/charts.js';
+import { donutSVG, barsSVG, ringPositions, sankeySVG, lineSVG, niceScale } from '../js/charts.js';
 import { setLang } from '../js/i18n.js';
 
 const out = document.getElementById('out'); let pass = 0, fail = 0;
@@ -17,21 +17,23 @@ function eq(name, got, exp) {
 }
 setLang('it');
 
-section('evalExpr (tastierino)');
-eq('12.50+3.20', evalExpr('12.50+3.20'), 15.7);
-eq('2+3×4 (precedenza)', evalExpr('2+3×4'), 14);
-eq('10÷4', evalExpr('10÷4'), 2.5);
-eq('10-2-3 (associatività sx)', evalExpr('10-2-3'), 5);
-eq('100÷3 arrotondato', evalExpr('100÷3'), 33.33);
-eq('operatore finale ignorato "12+"', evalExpr('12+'), 12);
-eq('vuoto → 0', evalExpr(''), 0);
-eq('"5÷0" → NaN', isNaN(evalExpr('5÷0')), true);
-eq('".5"', evalExpr('.5'), 0.5);
-eq('"-5" negativo', evalExpr('-5'), -5);
-eq('virgola "1,5+1"', evalExpr('1,5+1'), 2.5);
-eq('caratteri estranei → NaN', isNaN(evalExpr('1+a')), true);
-eq('0.1+0.2 arrotondato', evalExpr('0.1+0.2'), 0.3);
-eq('1.005×1 (round2)', evalExpr('1.005×1'), 1);
+section('tastierino stile bancomat');
+const typeKeys = ks => ks.reduce((c, k) => atmKey(c, k), '');
+eq('1 → 0,01', centsToAmount(typeKeys(['1'])), 0.01);
+eq('1 2 5 0 → 12,50', centsToAmount(typeKeys(['1', '2', '5', '0'])), 12.5);
+eq('5 0 00 → 50,00', centsToAmount(typeKeys(['5', '0', '00'])), 50);
+eq('zeri iniziali ignorati', typeKeys(['0', '00', '0', '7']), '7');
+eq('00 su vuoto → vuoto', typeKeys(['00']), '');
+eq('⌫', typeKeys(['1', '2', '3', 'back']), '12');
+eq('⌫ su vuoto', typeKeys(['back']), '');
+eq('azzera', typeKeys(['9', '9', 'clear']), '');
+eq('massimo 9 cifre', typeKeys(['1', '2', '3', '4', '5', '6', '7', '8', '9', '1']), '123456789');
+eq('00 oltre il massimo ignorato', typeKeys(['1', '2', '3', '4', '5', '6', '7', '8', '00']), '12345678');
+eq('tasto non numerico ignorato', typeKeys(['1', '+', '2']), '12');
+eq('vuoto → 0', centsToAmount(''), 0);
+eq('importo → centesimi (modifica)', amountToCents(12.5), '1250');
+eq('importo float 0.1+0.2', amountToCents(0.1 + 0.2), '30');
+eq('importo 0 → vuoto', amountToCents(0), '');
 
 section('date');
 eq('addMonths 31 gen +1 → 28 feb', addMonths('2026-01-31', 1), '2026-02-28');
@@ -77,6 +79,29 @@ eq('donut ignora valori 0', (donutSVG([{ id: 'a', value: 0, color: '#f00' }, { i
 eq('bars vuoto non esplode', barsSVG([]).includes('<svg'), true);
 eq('bars con valori 0 (max=1)', barsSVG([{ label: 'x', values: [{ v: 0, color: '#000' }] }]).includes('NaN'), false);
 eq('ringPositions 4', ringPositions(4).map(p => [Math.round(p.x), Math.round(p.y)]), [[50, 0], [100, 50], [50, 100], [0, 50]]);
+
+section('scala assi');
+eq('niceScale 5000 → 0/2k/4k/6k', niceScale(5000), { max: 6000, step: 2000, ticks: 3 });
+eq('niceScale 2098', niceScale(2098), { max: 3000, step: 1000, ticks: 3 });
+eq('niceScale 1 (vuoto)', niceScale(1).max >= 1, true);
+eq('niceScale 400', niceScale(400), { max: 400, step: 100, ticks: 4 });
+
+section('flusso (sankey)');
+const L = { income: 'Entrate', expense: 'Uscite', savings: 'Risparmio', fromSavings: 'Dai risparmi' };
+const cats3 = [{ id: 'a', name: 'Casa', color: '#f00', value: 600 }, { id: 'b', name: 'Cibo', color: '#0f0', value: 300 }, { id: 'c', name: 'Libri', color: '#00f', value: 2 }];
+const skOk = sankeySVG({ income: 1500, expense: 902, cats: cats3 }, { width: 340, lbl: L });
+eq('nessun dato → vuoto', sankeySVG({ income: 0, expense: 0, cats: [] }, { lbl: L }), '');
+eq('risparmio: niente NaN', skOk.includes('NaN'), false);
+eq('risparmio: 3 categorie cliccabili', (skOk.match(/class="sk-node" data-cat/g) || []).length, 3);
+eq('risparmio: nodo risparmio presente', skOk.includes('Risparmio'), true);
+const skDef = sankeySVG({ income: 500, expense: 902, cats: cats3 }, { width: 340, lbl: L });
+eq('deficit: niente NaN', skDef.includes('NaN'), false);
+eq('deficit: nodo "dai risparmi"', skDef.includes('Dai risparmi'), true);
+eq('deficit: niente nodo risparmio', skDef.includes('>Risparmio'), false);
+eq('solo spese (entrate 0): niente NaN', sankeySVG({ income: 0, expense: 50, cats: [cats3[0]] }, { width: 340, lbl: L }).includes('NaN'), false);
+eq('solo entrate: niente NaN', sankeySVG({ income: 50, expense: 0, cats: [] }, { width: 340, lbl: L }).includes('NaN'), false);
+eq('etichetta lunga troncata entro la larghezza', /viewBox="0 0 340 /.test(sankeySVG({ income: 10, expense: 5, cats: [{ id: 'x', name: 'Una categoria con un nome davvero molto lungo', color: '#000', value: 5 }] }, { width: 340, lbl: L })), true);
+eq('linee: serie con null', lineSVG([{ values: [1, 2, null], color: '#000', name: 'a' }], ['1', '2', '3']).includes('NaN'), false);
 
 out.insertAdjacentHTML('beforeend', `<h2>Totale: ${pass} ok, ${fail} falliti</h2>`);
 window.__result = { pass, fail };

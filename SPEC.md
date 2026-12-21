@@ -34,11 +34,12 @@ Tracker di spese personali stile Monefy. Decisioni prese il 13/09/2026.
 - **Impostazioni**: budget totale mensile, lingua, tema, ultimo sync.
 
 ## Funzioni
-1. **Inserimento rapido**: tastierino calcolatrice (`+ − × ÷`, es. `12.50+3.20`), scelta categoria a griglia con icone, conto, data (default oggi), nota. Spesa / Entrata / Trasferimento.
-2. **Schermata principale**: anello (donut) per categoria con totale al centro; periodi Giorno / Settimana / Mese / Anno / Tutto + intervallo personalizzato, frecce per scorrere. Il mese parte dal 1°. Il flag "ricorrente" NON ripartisce l'importo: pesa nel giorno registrato (come Monefy).
+1. **Inserimento rapido**: tastierino "stile bancomat" (le cifre entrano dai centesimi: `1 2 5 0` → 12,50 €; tasto `00`; tenendo premuto ⌫ si azzera; da PC si scrive con la tastiera, Invio = avanti), scelta categoria a griglia con icone, conto, data (default oggi), nota. Spesa / Entrata / Trasferimento.
+2. **Schermata principale**: riepilogo con saldo dei conti e netto (entrate − spese) del periodo; anello (donut) per categoria con totale al centro; periodi Giorno / Settimana / Mese / Anno / Tutto + intervallo personalizzato, frecce per scorrere. Il mese parte dal 1°. Il flag "ricorrente" NON ripartisce l'importo: pesa nel giorno registrato (come Monefy).
 3. **Conti**: saldo per conto, saldo totale (solo conti inclusi), trasferimenti.
 4. **Budget**: totale mensile + per categoria (mensile o annuale) con barre di avanzamento, rosso se sforato.
-5. **Statistiche**: barre mensili entrate vs uscite (12 mesi); storico per categoria (mese per mese); lista transazioni con ricerca per nota e filtri conto/categoria/periodo.
+5. **Statistiche** per Mese o Anno (frecce per scorrere): riepilogo entrate / spese / netto; diagramma a flussi Entrate → Spese / Risparmio → categorie (tocco su una categoria = movimenti in Lista); andamento cumulativo delle spese del mese vs mese precedente; barre mese per mese entrate vs spese (tocco su un mese = dettaglio); storico per categoria. Lista transazioni con ricerca per nota e filtri conto/categoria/periodo.
+   Su PC (≥ 1000 px) Home e Statistiche usano due colonne.
 6. **Backup**: export JSON, import JSON, export CSV.
 7. **Import da Notion**: una tantum — i dati (303 spese, 37 entrate, trasferimenti, conti, categorie, abbonamenti) vengono estratti dal workspace Notion e caricati come dati iniziali.
 

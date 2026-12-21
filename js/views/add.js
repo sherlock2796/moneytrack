@@ -1,12 +1,10 @@
-// Inserimento / modifica transazione con tastierino calcolatrice
+// Inserimento / modifica transazione con tastierino "stile bancomat" (le cifre entrano dai centesimi)
 import { live, upsert, remove, restore, byId, subscribe } from '../store.js';
 import { editCategory } from './categories.js';
 import { t } from '../i18n.js';
 import { openSheet, openModal, closeLayer, sheetHead, toast, confirm, ICON } from '../ui.js';
-import { esc, money, num, evalExpr, todayISO, fmtDate } from '../format.js';
+import { esc, money, todayISO, fmtDate, atmKey, centsToAmount, amountToCents } from '../format.js';
 import { scheduleSync } from '../sync.js';
-
-const hasOp = s => /[+\-×÷]/.test(s.slice(1));
 
 export function openAdd(opts = {}) {
   const tx = opts.tx || null;
@@ -14,7 +12,7 @@ export function openAdd(opts = {}) {
   if (!accs.length && !tx) { toast(t('account_required')); return; }
   const s = {
     type: tx?.type || opts.type || 'expense',
-    expr: tx ? String(tx.amount) : '',
+    cents: tx ? amountToCents(tx.amount) : '',
     categoryId: tx?.category_id || opts.categoryId || null,
     accountId: tx?.account_id || opts.accountId || accs[0]?.id || null,
     toAccountId: tx?.to_account_id || accs.find(a => a.id !== (opts.accountId || accs[0]?.id))?.id || null,
@@ -23,13 +21,20 @@ export function openAdd(opts = {}) {
     isRecurring: !!tx?.is_recurring,
     step: 'keypad',
   };
-  const el = openSheet('', { full: true });
+  const el = openSheet('', { full: true, onClose: () => document.removeEventListener('keydown', onKey) });
   const draw = () => { el.innerHTML = view(s, tx); bind(); };
 
   function bind() {
     el.querySelector('[data-back]')?.addEventListener('click', () => { s.step = 'keypad'; draw(); });
     el.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { s.type = b.dataset.type; if (s.type !== 'transfer') { const c = byId('categories').get(s.categoryId); if (c && c.type !== s.type) s.categoryId = null; } draw(); });
-    el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => key(b.dataset.key));
+    el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { if (b.dataset.held) { delete b.dataset.held; return; } key(b.dataset.key); });
+    // tenendo premuto ⌫ si azzera l'importo
+    const bk = el.querySelector('[data-key="back"]');
+    if (bk) {
+      let tm;
+      bk.addEventListener('pointerdown', () => { tm = setTimeout(() => { bk.dataset.held = '1'; key('clear'); }, 500); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => bk.addEventListener(ev, () => clearTimeout(tm)));
+    }
     el.querySelector('[data-next]')?.addEventListener('click', next);
     el.querySelector('[data-pickcat]')?.addEventListener('click', () => { s.step = 'category'; draw(); });
     el.querySelector('[data-newcat]')?.addEventListener('click', () => editCategory(null, s.type));
@@ -55,22 +60,27 @@ export function openAdd(opts = {}) {
   }
 
   function key(k) {
-    let e = s.expr;
-    if (k === 'back') e = e.slice(0, -1);
-    else if (k === 'clear') e = '';
-    else if (k === '=') { const v = evalExpr(e); e = isNaN(v) ? '' : String(v); }
-    else if (/[+\-×÷]/.test(k)) { if (!e) { if (k === '-') e = '-'; } else if (/[+\-×÷]$/.test(e)) e = e.slice(0, -1) + k; else e += k; }
-    else if (k === '.') { const last = e.split(/[+\-×÷]/).pop(); if (!last.includes('.')) e += (last === '' ? '0' : '') + '.'; }
-    else { const last = e.split(/[+\-×÷]/).pop(); const dec = last.split('.')[1]; if (dec && dec.length >= 2) return; if (last === '0') e = e.slice(0, -1); e += k; }
-    s.expr = e;
-    const amtEl = el.querySelector('.amount'), exEl = el.querySelector('.expr'), nx = el.querySelector('[data-next]');
-    if (amtEl) { amtEl.textContent = amountText(s.expr); exEl.textContent = hasOp(s.expr) ? s.expr : ''; nx.innerHTML = nextLabel(s, tx); }
+    s.cents = atmKey(s.cents, k);
+    const amtEl = el.querySelector('.amount'), nx = el.querySelector('[data-next]');
+    if (amtEl) { amtEl.textContent = amountText(s.cents); amtEl.classList.toggle('zero', !s.cents); nx.innerHTML = nextLabel(s, tx); }
   }
 
+  // tastiera fisica (PC): cifre, Backspace, Canc = azzera, Invio = avanti
+  function onKey(e) {
+    if (!el.isConnected || s.step !== 'keypad' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.getElementById('overlay')?.lastElementChild !== el) return; // c'è un popup sopra (es. scelta conto)
+    if (e.target.closest?.('input, textarea, select')) return; // si sta scrivendo la nota
+    if (/^\d$/.test(e.key)) key(e.key);
+    else if (e.key === 'Backspace') key('back');
+    else if (e.key === 'Delete') key('clear');
+    else if (e.key === 'Enter') next();
+    else return;
+    e.preventDefault();
+  }
+  document.addEventListener('keydown', onKey);
+
   function next() {
-    if (hasOp(s.expr)) { key('='); return; }
-    const v = evalExpr(s.expr);
-    if (!v || v <= 0 || isNaN(v)) { toast(t('amount_required')); return; }
+    if (!centsToAmount(s.cents)) { toast(t('amount_required')); return; }
     if (s.type === 'transfer' || (tx && s.categoryId)) { save(); return; }
     s.step = 'category'; draw();
   }
@@ -82,8 +92,8 @@ export function openAdd(opts = {}) {
   }
 
   async function save() {
-    const v = evalExpr(s.expr);
-    if (!v || v <= 0 || isNaN(v)) { toast(t('amount_required')); s.step = 'keypad'; draw(); return; }
+    const v = centsToAmount(s.cents);
+    if (!v) { toast(t('amount_required')); s.step = 'keypad'; draw(); return; }
     if (s.type !== 'transfer' && !s.categoryId) { toast(t('category_required')); return; }
     if (s.type === 'transfer' && (!s.toAccountId || s.toAccountId === s.accountId)) { toast(t('same_account')); return; }
     const row = {
@@ -102,9 +112,8 @@ export function openAdd(opts = {}) {
   return el;
 }
 
-function amountText(expr) { const v = evalExpr(expr); return isNaN(v) ? '…' : num(v || 0); }
+function amountText(cents) { return money(centsToAmount(cents)); }
 function nextLabel(s, tx) {
-  if (hasOp(s.expr)) return '=';
   if (s.type === 'transfer' || (tx && s.categoryId)) return t('save');
   return t('choose_category') + ' →';
 }
@@ -117,19 +126,18 @@ function view(s, tx) {
   if (s.step === 'category') {
     const cats = live.categories(s.type).filter(c => !c.archived);
     return `<div class="add">
-      <div class="sheet-head"><button class="iconbtn" data-back>${ICON.back}</button><div class="title">${t('choose_category')}</div><div class="${s.type}" style="font-weight:700">${money(evalExpr(s.expr) || 0)}</div></div>
+      <div class="sheet-head"><button class="iconbtn" data-back>${ICON.back}</button><div class="title">${t('choose_category')}</div><div class="${s.type}" style="font-weight:700">${esc(money(centsToAmount(s.cents)))}</div></div>
       <div class="catgrid">${cats.map(c => `<button data-cat="${c.id}" class="${c.id === s.categoryId ? 'active' : ''}" style="--c:${esc(c.color)};--c-bg:${esc(c.color)}22"><div class="ico">${esc(c.icon)}</div><div class="nm">${esc(c.name)}</div></button>`).join('')}<button data-newcat style="opacity:.75"><div class="ico" style="background:var(--surface-2);border-style:dashed;border-color:var(--text-2)">＋</div><div class="nm">${t('new_category')}</div></button></div>
       ${cats.length ? '' : `<div class="empty">${t('no_data')}</div>`}
     </div>`;
   }
   const types = ['expense', 'income', 'transfer'].map(k => `<button data-type="${k}" class="${k} ${s.type === k ? 'active' : ''}">${t(k)}</button>`).join('');
   const acc = accs.get(s.accountId), toAcc = accs.get(s.toAccountId);
-  const keys = [['7'], ['8'], ['9'], ['÷', 'op'], ['4'], ['5'], ['6'], ['×', 'op'], ['1'], ['2'], ['3'], ['-', 'op'], ['.'], ['0'], ['back', 'op'], ['+', 'op']];
+  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '00', '0', 'back'];
   return `<div class="add">
     ${sheetHead(title, del)}
     <div class="typebar">${types}</div>
-    <div class="expr">${hasOp(s.expr) ? esc(s.expr) : ''}</div>
-    <div class="amount ${s.type}">${amountText(s.expr)}</div>
+    <div class="amount ${s.type} ${s.cents ? '' : 'zero'}">${esc(amountText(s.cents))}</div>
     <div class="selectors">
       <button class="chip set" data-account>${esc(acc?.icon || '')} ${esc(acc?.name || t('account'))}</button>
       ${s.type === 'transfer' ? `<span class="muted" style="align-self:center">→</span><button class="chip set" data-toaccount>${esc(toAcc?.icon || '')} ${esc(toAcc?.name || t('to_account'))}</button>` : ''}
@@ -139,8 +147,8 @@ function view(s, tx) {
     <div class="field"><input data-note placeholder="${t('note_placeholder')}" value="${esc(s.note)}" maxlength="120"></div>
     <label class="row small muted" style="margin-bottom:6px"><input type="checkbox" data-recurring ${s.isRecurring ? 'checked' : ''} style="width:auto"> ${t('recurring_label')}</label>
     <div class="keypad">
-      ${keys.map(([k, cls]) => `<button data-key="${k}" class="${cls || ''}">${k === 'back' ? ICON.backspace : k}</button>`).join('')}
-      <button data-next class="ok ${s.type}" style="grid-column: span 4">${nextLabel(s, tx)}</button>
+      ${keys.map(k => `<button data-key="${k}" class="${k === 'back' ? 'op' : ''}" ${k === 'back' ? `aria-label="${t('delete')}"` : ''}>${k === 'back' ? ICON.backspace : k}</button>`).join('')}
+      <button data-next class="ok ${s.type}" style="grid-column: 1 / -1">${nextLabel(s, tx)}</button>
     </div>
   </div>`;
 }
