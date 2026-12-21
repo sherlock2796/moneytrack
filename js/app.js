@@ -64,6 +64,7 @@ function doRender() {
   document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === current));
   const content = document.getElementById('content');
   content.classList.toggle('no-fab', current !== 'home' && current !== 'list');
+  content.classList.toggle('wide', current === 'home' || current === 'stats');
   document.getElementById('fabs').style.display = (current === 'home' || current === 'list') ? '' : 'none';
   VIEWS[current].render(content);
   renderSyncDot();
@@ -126,6 +127,13 @@ async function main() {
   const add = new URLSearchParams(location.search).get('add');
   if (add === 'expense' || add === 'income') { history.replaceState(null, '', location.pathname); openAdd({ type: add }); }
 }
+
+// i grafici sono disegnati alla larghezza reale: se cambia la larghezza (finestra PC, rotazione) si ridisegna
+let lastW = window.innerWidth, resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (Math.abs(window.innerWidth - lastW) > 20) { lastW = window.innerWidth; if (current === 'home' || current === 'stats') render(); } }, 200);
+});
 
 window.MT = { state, live, CONFIG };
 main().catch(e => { console.error(e); document.getElementById('app').innerHTML = `<div class="boot">Errore: ${esc(e.message)}</div>`; });

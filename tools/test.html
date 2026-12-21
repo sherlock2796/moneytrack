@@ -6,7 +6,7 @@
 import { atmKey, centsToAmount, amountToCents, addMonths, addDays, toISO, fromISO, money, num, uuid } from '../js/format.js';
 import { range, shift, label, lastMonths } from '../js/periods.js';
 import { advance, monthlyEquivalent } from '../js/recurring.js';
-import { donutSVG, barsSVG, ringPositions } from '../js/charts.js';
+import { donutSVG, barsSVG, ringPositions, sankeySVG, lineSVG, niceScale } from '../js/charts.js';
 import { setLang } from '../js/i18n.js';
 
 const out = document.getElementById('out'); let pass = 0, fail = 0;
@@ -79,6 +79,29 @@ eq('donut ignora valori 0', (donutSVG([{ id: 'a', value: 0, color: '#f00' }, { i
 eq('bars vuoto non esplode', barsSVG([]).includes('<svg'), true);
 eq('bars con valori 0 (max=1)', barsSVG([{ label: 'x', values: [{ v: 0, color: '#000' }] }]).includes('NaN'), false);
 eq('ringPositions 4', ringPositions(4).map(p => [Math.round(p.x), Math.round(p.y)]), [[50, 0], [100, 50], [50, 100], [0, 50]]);
+
+section('scala assi');
+eq('niceScale 5000 → 0/2k/4k/6k', niceScale(5000), { max: 6000, step: 2000, ticks: 3 });
+eq('niceScale 2098', niceScale(2098), { max: 3000, step: 1000, ticks: 3 });
+eq('niceScale 1 (vuoto)', niceScale(1).max >= 1, true);
+eq('niceScale 400', niceScale(400), { max: 400, step: 100, ticks: 4 });
+
+section('flusso (sankey)');
+const L = { income: 'Entrate', expense: 'Uscite', savings: 'Risparmio', fromSavings: 'Dai risparmi' };
+const cats3 = [{ id: 'a', name: 'Casa', color: '#f00', value: 600 }, { id: 'b', name: 'Cibo', color: '#0f0', value: 300 }, { id: 'c', name: 'Libri', color: '#00f', value: 2 }];
+const skOk = sankeySVG({ income: 1500, expense: 902, cats: cats3 }, { width: 340, lbl: L });
+eq('nessun dato → vuoto', sankeySVG({ income: 0, expense: 0, cats: [] }, { lbl: L }), '');
+eq('risparmio: niente NaN', skOk.includes('NaN'), false);
+eq('risparmio: 3 categorie cliccabili', (skOk.match(/class="sk-node" data-cat/g) || []).length, 3);
+eq('risparmio: nodo risparmio presente', skOk.includes('Risparmio'), true);
+const skDef = sankeySVG({ income: 500, expense: 902, cats: cats3 }, { width: 340, lbl: L });
+eq('deficit: niente NaN', skDef.includes('NaN'), false);
+eq('deficit: nodo "dai risparmi"', skDef.includes('Dai risparmi'), true);
+eq('deficit: niente nodo risparmio', skDef.includes('>Risparmio'), false);
+eq('solo spese (entrate 0): niente NaN', sankeySVG({ income: 0, expense: 50, cats: [cats3[0]] }, { width: 340, lbl: L }).includes('NaN'), false);
+eq('solo entrate: niente NaN', sankeySVG({ income: 50, expense: 0, cats: [] }, { width: 340, lbl: L }).includes('NaN'), false);
+eq('etichetta lunga troncata entro la larghezza', /viewBox="0 0 340 /.test(sankeySVG({ income: 10, expense: 5, cats: [{ id: 'x', name: 'Una categoria con un nome davvero molto lungo', color: '#000', value: 5 }] }, { width: 340, lbl: L })), true);
+eq('linee: serie con null', lineSVG([{ values: [1, 2, null], color: '#000', name: 'a' }], ['1', '2', '3']).includes('NaN'), false);
 
 out.insertAdjacentHTML('beforeend', `<h2>Totale: ${pass} ok, ${fail} falliti</h2>`);
 window.__result = { pass, fail };

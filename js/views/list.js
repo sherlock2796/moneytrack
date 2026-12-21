@@ -3,8 +3,16 @@ import { live, filterTx, sumBy } from '../store.js';
 import { t } from '../i18n.js';
 import { esc, money } from '../format.js';
 import { txListHTML, bindTxList } from './txlist.js';
+import { navigate } from '../app.js';
 
 const f = { query: '', type: '', account: '', category: '', from: '', to: '' };
+
+// apre la Lista con dei filtri già impostati (es. dal grafico delle Statistiche)
+export function showList(filters = {}) {
+  Object.assign(f, { query: '', type: '', account: '', category: '', from: '', to: '' }, filters);
+  navigate('list');
+  window.scrollTo({ top: 0 });
+}
 
 export function render(el) {
   const txs = filterTx({ query: f.query, type: f.type, account: f.account, category: f.category, from: f.from, to: f.to });

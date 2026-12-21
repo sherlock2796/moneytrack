@@ -263,6 +263,21 @@ a { color: var(--primary); }
 
 /* ---- charts ---- */
 .chart { width: 100%; height: auto; display: block; }
+.sankey { width: 100%; height: auto; overflow: visible; }
+.sankey .sk-link { transition: fill-opacity .15s; }
+.sankey .sk-link:hover { fill-opacity: .7; }
+.sankey [data-cat] { cursor: pointer; }
+.bar-hit { cursor: pointer; }
+.bar-hit:hover { fill: rgba(127, 127, 127, .08); }
+.stats-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.stats-grid .card { min-width: 0; }
+
+/* ---- home: riepilogo saldo / netto ---- */
+.summary .summary-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: 10px; }
+.summary .k { font-size: 12px; color: var(--text-2); font-weight: 600; }
+.summary .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.summary .v.sm { font-size: 20px; }
+.summary .chip.set { background: var(--surface-2); color: var(--text); }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-2); margin-top: 6px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 
@@ -291,6 +306,16 @@ a { color: var(--primary); }
 .sync-dot.busy { background: var(--transfer); }
 @media (min-width: 600px) {
   .catgrid { grid-template-columns: repeat(6, 1fr); }
+}
+/* ---- PC: home e statistiche su due colonne, le altre pagine restano strette ---- */
+@media (min-width: 1000px) {
+  .app, .nav, .fabs { max-width: 1200px; }
+  .content:not(.wide) { width: 100%; max-width: 760px; margin: 0 auto; }
+  .content.wide { padding-left: 20px; padding-right: 20px; }
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .home-grid .home-side > .tx-day:first-child { margin-top: 0; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-items: start; }
+  .stats-grid .span-all { grid-column: 1 / -1; }
 }
 
 /* chip data: l'input nativo, trasparente, copre l'intero chip (necessario su iOS/Android) */
