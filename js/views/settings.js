@@ -4,8 +4,8 @@ import * as db from '../db.js';
 import { t, setLang, LANGS } from '../i18n.js';
 import { esc, money, fmtDate, todayISO } from '../format.js';
 import { openSheet, openModal, closeLayer, sheetHead, toast, confirm, alert, ICON } from '../ui.js';
-import { syncState, getClient, signIn, signUp, signOut, sync, scheduleSync, cloudHasData, resetLocalAndPull } from '../sync.js';
-import { exportJSON, importJSON, exportCSV, download, pickFile, loadNotionSeed, importNotionSeed } from '../importer.js';
+import { syncState, getClient, signIn, signUp, signOut, sync, scheduleSync, holdSync, cloudHasData, resetLocalAndPull } from '../sync.js';
+import { exportJSON, importJSON, isValidBackup, exportCSV, download, pickFile, loadNotionSeed, importNotionSeed } from '../importer.js';
 import { FREQUENCIES, upcoming, monthlyEquivalent, processDue } from '../recurring.js';
 import { editCategory } from './categories.js';
 import { CONFIG } from '../config.js';
@@ -80,8 +80,12 @@ export function render(el) {
   el.querySelector('[data-export-csv]').onclick = () => download(`moneytrack-${todayISO()}.csv`, exportCSV(), 'text/csv;charset=utf-8');
   el.querySelector('[data-import-json]').onclick = async () => {
     const txt = await pickFile('.json'); if (!txt) return;
-    try { const obj = JSON.parse(txt); if (!(await confirm(t('import_replace_confirm'), { danger: true }))) return; await importJSON(obj, { replace: true }); emit('data'); scheduleSync(); toast(t('import_done')); }
-    catch (e) { toast(t('error') + ': ' + e.message); }
+    try {
+      let obj = null; try { obj = JSON.parse(txt); } catch { /* non è JSON */ }
+      if (!isValidBackup(obj)) { toast(t('backup_invalid'), { duration: 5000 }); return; }
+      if (!(await confirm(t('import_replace_confirm'), { danger: true }))) return;
+      await importJSON(obj, { replace: true }); emit('data'); scheduleSync(); toast(t('import_done'));
+    } catch (e) { toast(t('error') + ': ' + e.message); }
   };
   el.querySelector('[data-import-notion]').onclick = async () => {
     try {
@@ -118,6 +122,8 @@ async function auth(el, mode) {
   if (pw.length < 6) { toast(t('auth_password_short')); return; }
   const btns = el.querySelectorAll('[data-login],[data-signup]'); btns.forEach(b => { b.disabled = true; });
   const active = el.querySelector(mode === 'in' ? '[data-login]' : '[data-signup]'); const label = active.textContent; active.textContent = '…';
+  // niente sync automatica finché non si è deciso cosa fare dei dati locali (altrimenti verrebbero caricati subito)
+  holdSync(true);
   try {
     if (mode === 'in') await signIn(email, pw); else { const r = await signUp(email, pw); if (!r.session) { await alert(t('signup_confirm_email')); render(el); return; } }
     toast(mode === 'in' ? t('auth_logged_in') : t('auth_registered'));
@@ -131,10 +137,11 @@ async function auth(el, mode) {
         m.querySelector('[data-merge]').onclick = () => { closeLayer(m); resolve('merge'); };
         m.querySelector('[data-cloud]').onclick = () => { closeLayer(m); resolve('cloud'); };
       });
-      if (choice === 'cloud') { await resetLocalAndPull(); render(el); return; }
+      if (choice === 'cloud') { holdSync(false); await resetLocalAndPull(); render(el); return; }
     }
-    scheduleSync(300);
+    holdSync(false); scheduleSync(300);
   } catch (e) { toast(authErrorText(e), { duration: 5000 }); btns.forEach(b => { b.disabled = false; }); active.textContent = label; }
+  finally { holdSync(false); }
 }
 
 function categoriesSheet(type) {

@@ -40,7 +40,7 @@ index.html, manifest.webmanifest, sw.js   PWA shell + cache offline
 css/app.css                               stili (tema chiaro/scuro)
 js/app.js                                 bootstrap, router, shell
 js/store.js, js/db.js                     stato in memoria + IndexedDB
-js/sync.js                                sync Supabase (offline-first, last-write-wins)
+js/sync.js                                sync Supabase (offline-first, vince la modifica più recente)
 js/views/*.js                             Home, Aggiungi, Conti, Budget, Statistiche, Lista, Impostazioni
 js/importer.js                            import Notion, backup JSON, export CSV
 js/recurring.js                           ricorrenze
@@ -50,5 +50,17 @@ supabase/schema.sql                       tabelle + RLS
 
 ## Test
 
-`tools/test.html` esegue i test delle funzioni pure (calcolatrice, date, periodi, ricorrenze, grafici):
+`tools/test.html` esegue i test delle funzioni pure (tastierino, date, periodi, ricorrenze, grafici):
 avvia il server locale e apri http://localhost:8765/tools/test.html — in fondo alla pagina il conteggio ok/falliti.
+
+`tools/e2e/` contiene i test end-to-end che usano l'app vera in Chromium (serve Node + Playwright):
+
+```
+node tools/e2e/run.js          # tutto (unitari + 5 scenari), ~3 minuti
+node tools/e2e/run.js sync     # solo gli scenari il cui nome contiene "sync"
+```
+
+Scenari: partenza da zero (conti, spese, entrate, trasferimenti, modifica, eliminazione); dati Notion
+(home, periodi, budget, statistiche, lista, ricorrenze, backup JSON/CSV, tema, lingua); PC (tastiera,
+larghezze da 320 a 1920 px, offline, 10.000 movimenti); archiviazione e ricorrenze; sincronizzazione tra
+due dispositivi con un Supabase finto in memoria (offline, conflitti, primo accesso con dati locali).

@@ -37,7 +37,7 @@ export function ringPositions(n, radiusPct = 50) {
 export function barsSVG(groups, { width = 640, height = 220, fmt = (v) => num(v, 0) } = {}) {
   const padL = 44, padR = 8, padT = 14, padB = 26;
   const W = width - padL - padR, H = height - padT - padB;
-  const { max: nice, ticks } = niceScale(Math.max(1, ...groups.flatMap(g => g.values.map(v => v.v))));
+  const { max: nice, ticks } = niceScale(Math.max(0, ...groups.flatMap(g => g.values.map(v => v.v))));
   const gw = W / groups.length;
   let s = `<svg class="chart" viewBox="0 0 ${width} ${height}" font-size="11" font-family="inherit">`;
   // griglia
@@ -63,7 +63,8 @@ export function barsSVG(groups, { width = 640, height = 220, fmt = (v) => num(v,
 
 // scala "tonda" per l'asse y: passo 1/2/2,5/5 × 10^k, da 3 a 5 tacche (es. 5.000 → 0, 2k, 4k, 6k)
 export function niceScale(v, target = 4) {
-  const raw = Math.max(v, 1e-9) / target;
+  if (!(v > 0)) v = 100;                       // nessun dato: asse 0–100 invece di tacche frazionarie
+  const raw = Math.max(v / target, 1);         // passo minimo 1 €: le etichette sono senza decimali
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(x => x >= raw);
   const ticks = Math.max(1, Math.ceil(v / step - 1e-9));
@@ -189,7 +190,7 @@ export function lineSVG(series, xLabels, { width = 360, height = 200, fmt = (v) 
   const W = Math.max(260, Math.round(width)), Hh = height;
   const padL = 46, padR = 10, padT = 10, padB = 22;
   const iw = W - padL - padR, ih = Hh - padT - padB, n = xLabels.length;
-  const { max, ticks } = niceScale(Math.max(1, ...series.flatMap(s => s.values.filter(v => v != null))));
+  const { max, ticks } = niceScale(Math.max(0, ...series.flatMap(s => s.values.filter(v => v != null))));
   const X = i => padL + (n > 1 ? (iw * i) / (n - 1) : iw / 2), Y = v => padT + ih - (v / max) * ih;
   let s = `<svg class="chart" viewBox="0 0 ${W} ${Hh}" font-size="11" font-family="inherit">`;
   for (let i = 0; i <= ticks; i++) {

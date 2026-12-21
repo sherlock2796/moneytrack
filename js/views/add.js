@@ -50,6 +50,7 @@ export function openAdd(opts = {}) {
       try { dateInp.showPicker(); } catch { /* già aperto o non consentito */ }
     });
     const note = el.querySelector('[data-note]'); note?.addEventListener('input', () => { s.note = note.value; });
+    note?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
     el.querySelector('[data-recurring]')?.addEventListener('change', e => { s.isRecurring = e.target.checked; });
     el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { s.categoryId = b.dataset.cat; save(); });
     el.querySelector('[data-delete]')?.addEventListener('click', async () => {
@@ -81,7 +82,8 @@ export function openAdd(opts = {}) {
 
   function next() {
     if (!centsToAmount(s.cents)) { toast(t('amount_required')); return; }
-    if (s.type === 'transfer' || (tx && s.categoryId)) { save(); return; }
+    // categoria già scelta (es. toccando una bolla in home, o in modifica): si salva subito, la si può cambiare dal chip
+    if (s.type === 'transfer' || s.categoryId) { save(); return; }
     s.step = 'category'; draw();
   }
 
@@ -114,7 +116,7 @@ export function openAdd(opts = {}) {
 
 function amountText(cents) { return money(centsToAmount(cents)); }
 function nextLabel(s, tx) {
-  if (s.type === 'transfer' || (tx && s.categoryId)) return t('save');
+  if (s.type === 'transfer' || s.categoryId) return t('save');
   return t('choose_category') + ' →';
 }
 
